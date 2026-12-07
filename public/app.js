@@ -1,5 +1,6 @@
 let serverSendActive = false;
 let lastDelivery = null;
+let usesSharedTemplate = false;
 let activeSendIdentity = '';
 let latestSendProgress = null;
 let rememberedCredentialKey = "";
@@ -861,6 +862,7 @@ function collectDraft() {
   const draftName = String(elements.draftName.value || "").trim() || "Untitled draft";
   return {
     draftName,
+    usesSharedTemplate,
     tableName: normalizeTableName(elements.tableName?.value),
     accountEmail: elements.accountEmail.value.trim(),
     authMode: elements.authMode.value,
@@ -1215,6 +1217,7 @@ function applyDraft(draft, showStatus = true) {
   try {
     isHydratingDraft = true;
     lastDelivery = draft.lastDelivery || null;
+    usesSharedTemplate = draft.usesSharedTemplate === true;
     elements.draftName.value = normalizeDraftName(draft.draftName);
     if (elements.tableName && (draft.tableName || draft.audienceSource)) elements.tableName.value = draft.tableName || getSelectedTableName() || "Notion audience";
     elements.accountEmail.value = draft.accountEmail || "";
@@ -1735,6 +1738,7 @@ async function send(testOnly) {
         replyTo: elements.replyTo.value.trim(),
         draftName: elements.draftName.value.trim(),
         campaignKey: campaignProgressKey(currentCampaignIdentity()),
+        usesSharedTemplate,
         subject: elements.subject.value,
       body: elements.body.value,
         htmlBody: elements.htmlBody.value,
@@ -2581,6 +2585,7 @@ function initStudio() {
     flushDraftAutosave();
     const collection=readDraftCollection();let name='New mail';let i=2;while(collection[name])name=`New mail ${i++}`;
     lastDelivery = null;
+    usesSharedTemplate = false;
     setSelectedDraftName(name);elements.draftName.value=name;elements.subject.value='';elements.replyTo.value='';elements.body.value='<p>Hi {{firstName}},</p><p><br></p><p>Best,<br>The Social AI Club Team</p>';
     recipients=[];audienceSource=null;audienceDetails=null;recipientColumns=[{key:'name',label:'Name',role:'text'},{key:'email',label:'Email',role:'to'}];elements.tableName.value='Default list';syncRawRecipientsFromTable();updateTable();updatePreview();saveDraft();activatePage('recipients');
   });
@@ -2764,3 +2769,21 @@ document.getElementById('forgetPasswordButton').addEventListener('click', async 
 });
 setInterval(refreshCredentialSession, 30_000);
 refreshCredentialSession();
+
+import("./shared-templates.js").then(({ installSharedTemplates }) => installSharedTemplates({
+  useTemplate(template) {
+    const sender = elements.fromName.value.trim() || elements.accountEmail.value.trim();
+    const substitute = value => value.replace(/\{\{\s*(clubName|senderName)\s*\}\}/g, (_, key) => {
+      if (key === "clubName") return "TUM Social AI Club";
+      if (!sender) throw Error("Set the draft sender name before inserting this template.");
+      return sender;
+    });
+    const subject = substitute(template.subject), body = substitute(template.body);
+    usesSharedTemplate = true;
+    elements.subject.value = subject;
+    elements.body.value = body.split(/\n\s*\n/).map(paragraph => "<p>" +
+      escapeHtml(paragraph).replaceAll("\n", "<br>") + "</p>").join("");
+    updatePreview();
+    saveDraft();
+  },
+}));

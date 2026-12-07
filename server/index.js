@@ -11,6 +11,7 @@ import { sendViaGmailSmtp, testGmailSmtpAuth } from "./smtp.js";
 import { loadLocalEnv } from "./env.js";
 import { createUnsubscribeToken } from "./unsubscribe.js";
 import { notionConfig, loadNotionAudience, loadNotionFields, validateNotionRecipients } from './notion-audience.js';
+import { sharedTemplateClient } from "./shared-templates.js";
 import { workspaceStore } from './workspace-store.js';
 import { deliveryRecorder } from './delivery-audit.js';
 import { notionRequest, queryNotionSource } from './notion-cli.js';
@@ -494,6 +495,16 @@ async function handleSend(req, res) {
         return sendJson(res, 400, { error: "Every recipient needs a Notion Page ID to create an unsubscribe link." });
       }
     }
+    if (payload.usesSharedTemplate === true) {
+      const keys = new Set([...String(payload.subject + "\n" + payload.body).matchAll(/\{\{\s*(firstName|lastName|name|email|department|roundName)\s*\}\}/g)].map(match => match[1]));
+      for (const recipient of selectedRecipients) {
+        for (const key of keys) {
+          if (!String(renderTemplate("{{" + key + "}}", recipient, recipientColumns)).trim()) {
+            return sendJson(res, 400, {error: "Missing recruiting field " + key + " for " + recipient.email + ". Update the recipient list before sending."});
+          }
+        }
+      }
+    }
     if (!payload.testOnly) {
       if (handleSend.active) return sendJson(res, 409, {error:'A campaign is already running. Wait for it to finish before starting another.'});
       handleSend.active = true; ownsSendLock = true; sendControl.start();
@@ -663,6 +674,7 @@ async function serveStatic(req, res) {
 }
 
 await loadLocalEnv();
+const clubTemplates = sharedTemplateClient();
 const deliveryAudit = deliveryRecorder({ directory: join(__dirname, '..', 'data', 'deliveries'), sourceId: notionConfig().sourceId, request: notionRequest, query: queryNotionSource });
 // Recovery only synchronizes audit metadata; it never sends or retries email.
 deliveryAudit.retry().catch(() => console.error('Delivery history recovery failed. Local records are retained.'));
@@ -676,6 +688,19 @@ createServer((req, res) => {
     if (!localHost || (origin && origin !== `http://${req.headers.host}`) || req.headers['sec-fetch-site'] === 'cross-site') {
       return sendJson(res, 403, { error: 'Use Mailbot from its local browser tab.' });
     }
+  }
+  const templateRoute = /^\/api\/club-templates(?:\/([1-9]\d{0,15}))?$/.exec(req.url || "");
+  if (templateRoute) {
+    const id = templateRoute[1];
+    if (!(req.method === "GET" || (req.method === "POST" && !id) || (req.method === "PUT" && id))) {
+      return sendJson(res, 405, { error: "Invalid shared template operation." });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    const payload = req.method === "GET" ? Promise.resolve(undefined) : readJson(req, 100000);
+    payload.then(data => clubTemplates(req.method, id, data))
+      .then(result => sendJson(res, result.status, result.body))
+      .catch(() => sendJson(res, 400, { error: "Invalid template data." }));
+    return;
   }
   if (req.method === 'POST' && req.url === '/api/account/session') {
     res.setHeader('Cache-Control', 'no-store');

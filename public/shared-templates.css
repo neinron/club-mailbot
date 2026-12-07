@@ -1,0 +1,8 @@
+#club-template-library{width:min(640px,calc(100% - 24px));max-height:90dvh;overflow:auto;padding:20px;border:1px solid #d6dfeb;border-radius:16px;background:white;color:#162338}
+#club-template-library::backdrop{background:#10203988}
+#club-template-library header,#club-template-library footer,.club-template-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#club-template-library h2{margin:0}#club-template-library [hidden]{display:none}
+#club-template-library [data-rows]>button{display:flex;width:100%;justify-content:space-between;gap:8px;text-align:left;background:white;border-width:0 0 1px;border-radius:0;padding:12px;color:#162338}
+#club-template-library [data-rows]>button:hover{background:#f1f5fa}
+#club-template-library form label{display:grid;gap:5px;margin:12px 0}
+#club-template-library .club-template-default{display:flex;align-items:center}#club-template-library [type=checkbox]{width:auto}#club-template-library footer{margin-top:16px}
